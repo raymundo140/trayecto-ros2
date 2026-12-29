@@ -1,0 +1,40 @@
+# =============================================================================
+# call_m.yaml — Trayecto on the CALL-M mobile manipulator (worked example)
+# =============================================================================
+# Only what differs from trayecto.yaml. Every parameter that is not listed keeps
+# its default value, which is the one shown in trayecto.yaml.
+#
+#   ros2 launch trayecto trayecto.launch.py \
+#     params_file:=$(ros2 pkg prefix --share trayecto)/config/call_m.yaml
+#
+# The topics are those of the earlier filter of this robot, so SLAM, Nav2 and
+# the monitor need no change.
+# =============================================================================
+
+/**:
+  ros__parameters:
+
+    # The merged scan of all LiDARs and depth cameras, centered on the robot.
+    scan_topic: /call_m/unified_scan
+    static_scan_topic: /call_m/static_scan      # SLAM and global costmap
+    dynamic_scan_topic: /call_m/dynamic_scan    # local costmap
+
+    detected_topic: /call_m/dynamic_detected
+    markers_topic: /call_m/dynamic_markers
+    tracks_topic: /call_m/tracks
+    labels_topic: /call_m/scan_labels
+    stats_topic: /call_m/filter_stats
+
+    # The earlier filter worked in the map frame, which moves whenever SLAM
+    # closes a loop. Odometry does not. Check the name of the frame in your TF.
+    fixed_frame: odom
+
+    # The scan crosses machines on its way to the operator. Lost samples must
+    # not be sent again, because the next one is already newer.
+    output_reliable: false
+
+    # The robot body appears in the merged scan.
+    min_range_m: 0.5
+
+    # The merged scan does not keep the order in time of its rays.
+    deskew: false

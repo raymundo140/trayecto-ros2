@@ -1,0 +1,9 @@
+build/
+install/
+log/
+results/
+figures/
+__pycache__/
+*.pyc
+.vscode/
+.idea/

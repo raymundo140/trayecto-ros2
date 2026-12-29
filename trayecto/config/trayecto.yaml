@@ -1,0 +1,219 @@
+# =============================================================================
+# trayecto.yaml — Trayecto
+# =============================================================================
+# The ONLY file to edit when moving this framework to another robot.
+#
+# What the framework needs from your system:
+#   1. a planar laser scan, sensor_msgs/LaserScan               (scan_topic)
+#   2. the robot pose in TF: <fixed_frame> -> <frame of the scan>
+#
+# What it gives back:
+#   static_scan_topic    permanent structure only  -> SLAM, localization
+#   dynamic_scan_topic   people and moving objects -> local costmap
+#   tracks_topic         identity, position, velocity and state of each object
+#
+# How to load it:
+#   ros2 launch trayecto trayecto.launch.py params_file:=<this file>
+#
+# Section 1 is robot-specific and MUST be reviewed for a new robot. Section 2
+# holds the few settings that change the behavior; the rest are details with
+# values that were tested in simulation with 360 to 1440 rays per scan.
+#
+# Sections 2 to 7 can be changed while the node runs (ros2 param set), which
+# clears the memory. Section 1 is read once at startup.
+#
+# Units: meters, seconds, radians. Write numbers with a decimal point (5.0).
+# Durations are real time: no value depends on the scan rate or on the number
+# of rays.
+# =============================================================================
+
+/**:
+  ros__parameters:
+
+    # =========================================================================
+    # 1. ROBOT / SYSTEM INTERFACES  —  edit these for your robot
+    # =========================================================================
+
+    # Input scan. A 3D LiDAR can be used through pointcloud_to_laserscan, with
+    # a gravity-aligned target frame on a robot that tilts (legged robots).
+    scan_topic: scan
+
+    # Output scans. Both have the same rays as the input. "" disables a topic.
+    static_scan_topic: static_scan
+    dynamic_scan_topic: dynamic_scan
+
+    # Other outputs. "" disables a topic.
+    tracks_topic: trayecto/tracks      # trayecto_msgs/TrackArray
+    labels_topic: trayecto/labels      # trayecto_msgs/ScanLabels, one label per ray
+    stats_topic: trayecto/stats        # trayecto_msgs/FilterStats, timing included
+    detected_topic: ""               # std_msgs/Bool: is anything moving or paused?
+    markers_topic: trayecto/markers    # visualization_msgs/MarkerArray, for RViz
+
+    # World-fixed frame in which the robot pose is read, normally odometry. Do
+    # not use the map frame of a SLAM system that receives the static scan, or
+    # its corrections come back as pose jumps.
+    # "" = do not use TF: each scan is aligned with the memory. This works
+    # where walls are visible on several sides, and is meant for testing.
+    fixed_frame: odom
+
+    # Overrides the frame_id of the scan. "" = use the one in the message.
+    # An upside-down sensor is recognized from TF.
+    sensor_frame: ""
+
+    # How long to wait for the pose of a scan. A scan without a pose is not
+    # lost: it is aligned with the memory instead.
+    tf_timeout_s: 0.05
+
+    # QoS. false/true connects to every common driver and consumer. Set
+    # input_reliable: true only if scans are lost between driver and filter.
+    input_reliable: false
+    output_reliable: true
+
+    # Value written where a return has been removed from an output scan:
+    #   max_plus_one  range_max + 1. SLAM Toolbox and Nav2 ignore such rays.
+    #   inf           "nothing there" (REP 117). A Nav2 layer with
+    #                 inf_is_valid: true then clears the costmap along the ray.
+    #   nan           "no measurement".
+    static_scan_fill: max_plus_one
+    dynamic_scan_fill: max_plus_one
+
+    # Returns that are not proven yet (new walls for a fraction of a second,
+    # anything unexplained) are kept out of the static scan. true puts them in
+    # the dynamic scan, so that navigation always sees every obstacle.
+    pending_in_dynamic_scan: true
+
+    # Returns closer than this are the robot itself (its body, arm or cables seen
+    # by its own LiDAR). They stay in the static scan and never become objects.
+    # 0.0 if the sensor sees nothing of the robot.
+    min_range_m: 0.0
+
+    # Highest speed of the sensor. Larger motions between two scans are
+    # treated as errors of the pose. Be generous.
+    max_robot_speed_mps: 2.0
+    max_robot_turn_radps: 3.0
+
+    # =========================================================================
+    # 2. MAIN SETTINGS
+    # =========================================================================
+
+    # Range of the filter. Returns beyond it pass through as static. Use the
+    # range in which your LiDAR still puts 3 or more rays on a leg.
+    max_range_m: 12.0
+
+    # How long something that has moved must stand still before it becomes part
+    # of the static scan. A person who shows signs of life is kept longer; a
+    # cart left behind is released after this time.
+    #   longer  -> fewer people in the map, parked objects appear later
+    #   shorter -> the opposite
+    full_proof_s: 60.0
+
+    # The same for something that arrived but has not been seen moving from one
+    # place to another, such as a door that has just been opened.
+    arrival_proof_s: 5.0
+
+    # Longest object that can be tracked. Anything longer is structure.
+    max_object_size_m: 2.0
+
+    # Space this close to a return is never called free. Raise it if the edges
+    # of walls appear in the dynamic scan (noisy sensor, vibration).
+    free_margin_m: 0.25
+
+    # How long an object that is hidden while it moves is expected to reappear.
+    occlusion_memory_s: 5.0
+
+    # =========================================================================
+    # 3. MODULES  —  switch off for ablation studies
+    # =========================================================================
+
+    # Remember what has moved. false: a person becomes static after standing
+    # still for 1 s, as in a filter without memory.
+    motion_memory_enabled: true
+
+    # evidence: the proof required depends on how each object has behaved.
+    # fixed:    full_proof_s for everything, a plain timeout.
+    release_policy: evidence
+
+    # Compensate errors of the robot pose, so that walls do not seem to move.
+    pose_guard_enabled: true
+
+    # Separate people who touch each other in the scan.
+    identity_split_enabled: true
+
+    # =========================================================================
+    # 4. EVIDENCE MEMORY  —  what is known about each place
+    # =========================================================================
+
+    # Cell size. 0.10 suits sensors with up to 3 cm of noise.
+    resolution_m: 0.10
+
+    # A place is free after being seen empty for this long, and stays known as
+    # free for free_horizon_s without being seen again.
+    free_confirm_s: 0.25
+    free_horizon_s: 120.0
+
+    # What appears where nothing was ever observed is revealed structure rather
+    # than an arrival. It becomes static after this much observation:
+    structure_admit_s: 0.20    # long surfaces and continuations of walls
+    compact_admit_s: 1.0       # surfaces about the size of a person
+    stray_admit_s: 3.0         # anything that no object or wall explains
+
+    # Known structure that is not hit for a moment (thin legs of a table, dark
+    # surfaces) is not erased by the rays that pass next to it.
+    structure_hold_s: 1.5
+
+    # Range up to which a ray without any return proves that space is free.
+    # 0.0 = such rays prove nothing, which is safe near glass and dark
+    # surfaces. Raise it only for open areas without walls.
+    no_return_range_m: 0.0
+
+    # Rays per scan used to observe free space. Limits the computation with
+    # high-resolution sensors.
+    max_carved_rays: 720
+
+    # Time before the first static scan is published.
+    warmup_s: 1.0
+
+    # =========================================================================
+    # 5. POSE-ERROR GUARD
+    # =========================================================================
+
+    # If no pose explains the scans for this long, the memory starts again.
+    guard_timeout_s: 1.0
+
+    # Correct the motion of the sensor during one scan. Needs a driver that
+    # fills time_increment and does not already do this.
+    deskew: false
+
+    # =========================================================================
+    # 6. OBJECTS
+    # =========================================================================
+
+    min_object_points: 3         # returns needed to start an object
+    leg_gap_m: 0.60              # the legs of one person are at most this far apart
+    association_gate_m: 0.8      # largest error of a predicted position
+    measurement_noise_m: 0.05    # noise of the center of an object
+    acceleration_mps2: 2.0       # how sharply objects speed up, brake and turn
+
+    # An object is moving above the first speed, and paused below the second
+    # one for pause_confirm_s.
+    moving_speed_mps: 0.25
+    paused_speed_mps: 0.12
+    pause_confirm_s: 0.4
+
+    # =========================================================================
+    # 7. MOTION MEMORY AND RELEASE
+    # =========================================================================
+
+    # Displacement that proves that an object can move by itself, and travel
+    # after which it has earned the whole full_proof_s.
+    prove_distance_m: 0.30
+    full_proof_distance_m: 1.5
+
+    # Nobody stands perfectly still. A shift of this size while paused is a
+    # sign of life and adds full_proof_s, up to max_proof_s. The threshold
+    # grows by itself with the noise and the ray spacing of the sensor.
+    micro_motion_m: 0.02
+    max_proof_s: 300.0
+
+    # A paused object that is hidden is kept for this long.
+    paused_occlusion_memory_s: 30.0
