@@ -1,40 +1,47 @@
 # =============================================================================
-# call_m.yaml — Trayecto on the CALL-M mobile manipulator (worked example)
+# trayecto.yaml — Trayecto configuration for CALL-M (Node 2)
 # =============================================================================
-# Only what differs from trayecto.yaml. Every parameter that is not listed keeps
-# its default value, which is the one shown in trayecto.yaml.
+# Used in simulation and on the robot. Only what differs from the defaults is
+# listed; config/trayecto.yaml in the trayecto package explains every parameter.
 #
-#   ros2 launch trayecto trayecto.launch.py \
-#     params_file:=$(ros2 pkg prefix --share trayecto)/config/call_m.yaml
+# How to load it:
+#   ros2 run trayecto trayecto_node --ros-args --params-file <this file>
 #
-# The topics are those of the earlier filter of this robot, so SLAM, Nav2 and
-# the monitor need no change.
+# The Program Manager sets use_sim_time, and switches dynamic_scan_topic off
+# when it is started with --dynamic-scan off.
 # =============================================================================
 
 /**:
   ros__parameters:
 
-    # The merged scan of all LiDARs and depth cameras, centered on the robot.
+    # Input: LiDARs and depth cameras merged by laserscan_toolbox_node, 1440 rays
+    # around the center of the robot.
     scan_topic: /call_m/unified_scan
-    static_scan_topic: /call_m/static_scan      # SLAM and global costmap
-    dynamic_scan_topic: /call_m/dynamic_scan    # local costmap
 
+    # Outputs.
+    static_scan_topic: /call_m/static_scan      # SLAM, persistence, Nav2 global costmap
+    dynamic_scan_topic: /call_m/dynamic_scan    # visualization
     detected_topic: /call_m/dynamic_detected
     markers_topic: /call_m/dynamic_markers
-    tracks_topic: /call_m/tracks
-    labels_topic: /call_m/scan_labels
-    stats_topic: /call_m/filter_stats
+    tracks_topic: /call_m/tracks                # position, speed and state of each object
+    labels_topic: /call_m/scan_labels           # one label per ray
+    stats_topic: /call_m/filter_stats           # timing and counts
 
-    # The earlier filter worked in the map frame, which moves whenever SLAM
-    # closes a loop. Odometry does not. Check the name of the frame in your TF.
-    fixed_frame: odom
+    # Odometry, not map: the map frame moves whenever SLAM closes a loop.
+    fixed_frame: call_m/odom
 
-    # The scan crosses machines on its way to the operator. Lost samples must
-    # not be sent again, because the next one is already newer.
+    # Best effort, as every stream of this pipeline: a slow subscriber must never
+    # hold back the filter, and the next scan is always newer.
     output_reliable: false
 
-    # The robot body appears in the merged scan.
+    # Returns closer than this are the robot itself.
     min_range_m: 0.5
 
     # The merged scan does not keep the order in time of its rays.
     deskew: false
+
+    # The depth cameras see table tops that the LiDARs see through, so furniture
+    # seems to appear whenever a camera turns towards it. Accept such an arrival
+    # after 1 s instead of 5 s. Whatever has been seen moving still needs up to
+    # full_proof_s (60 s) before it becomes part of the map.
+    arrival_proof_s: 1.0
